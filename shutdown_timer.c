@@ -26,10 +26,11 @@ int g_hours, g_minutes, g_seconds;
 BOOL g_isRunning, g_isCountdownMode = TRUE;
 WCHAR g_statusMsg[64] = L"esMoneky@吾爱";
 DWORD g_statusTime;
-WCHAR g_editText[32] = L"00:00:60";
+WCHAR g_editText[32] = L"00:05:00";
 int g_caretPos = 8;
 BOOL g_hasFocus;
 DWORD g_caretBlink;
+HFONT g_fontArial, g_fontArialBold, g_fontConsolas;
 
 // 执行关机命令
 static void ExecuteShutdown(int sec) {
@@ -128,17 +129,32 @@ static void DrawTitleBar(HDC hdc, int w) {
     FillRect(hdc, &rc, b);
     DeleteObject(b);
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(0, 255, 255));
-    HFONT f = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
-    HFONT of = SelectObject(hdc, f);
+    SetTextColor(hdc, RGB(0, 210, 230));
+    HFONT of = SelectObject(hdc, g_fontArialBold);
     DrawTextW(hdc, L"定时关机", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     WCHAR t[16];
     FormatTime(g_hours, g_minutes, g_seconds, t);
     DrawTextW(hdc, t, -1, &(RECT){w - 120, 0, w - 60, TITLE_BAR_HEIGHT}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, of);
-    DeleteObject(f);
     g_btnMinimize.x = w - 60;
     g_btnClose.x = w - 30;
+}
+
+// 绘制状态栏
+static void DrawStatusBar(HDC hdc) {
+    HBRUSH b = CreateSolidBrush(RGB(10, 10, 20));
+    FillRect(hdc, &(RECT){g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h}, b);
+    HPEN p = CreatePen(PS_SOLID, 1, RGB(40, 50, 60));
+    SelectObject(hdc, p);
+    MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
+    LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
+    SetBkMode(hdc, TRANSPARENT);
+    HFONT of = SelectObject(hdc, g_fontArial);
+    SetTextColor(hdc, (g_statusTime > 0 && GetTickCount() - g_statusTime < 3000) ? RGB(255, 100, 100) : RGB(100, 120, 140));
+    DrawTextW(hdc, g_statusMsg, -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(hdc, of);
+    DeleteObject(b);
+    DeleteObject(p);
 }
 
 // 绘制最小化按钮
@@ -177,15 +193,15 @@ static void DrawButton(HDC hdc, ControlRect* r, const WCHAR* text, BOOL enabled)
     } else if (r->pressed) {
         bgColor = RGB(0, 150, 200);
         borderColor = RGB(0, 200, 255);
-        textColor = RGB(255, 255, 255);
+        textColor = RGB(240, 250, 255);
     } else if (r->hover) {
         bgColor = RGB(0, 100, 150);
         borderColor = RGB(0, 200, 255);
-        textColor = RGB(255, 255, 255);
+        textColor = RGB(240, 250, 255);
     } else {
         bgColor = RGB(0, 80, 120);
         borderColor = RGB(0, 150, 200);
-        textColor = RGB(200, 240, 255);
+        textColor = RGB(180, 220, 240);
     }
     HBRUSH bgBrush = CreateSolidBrush(bgColor);
     FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
@@ -195,11 +211,9 @@ static void DrawButton(HDC hdc, ControlRect* r, const WCHAR* text, BOOL enabled)
     Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, textColor);
-    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
-    HFONT oldFont = SelectObject(hdc, hFont);
+    HFONT of = SelectObject(hdc, g_fontArial);
     DrawTextW(hdc, text, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
+    SelectObject(hdc, of);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -214,18 +228,16 @@ static void DrawRadio(HDC hdc, ControlRect* r, const WCHAR* text, BOOL checked, 
     SelectObject(hdc, bgBrush);
     Ellipse(hdc, cx - 7, cy - 7, cx + 7, cy + 7);
     if (checked && enabled) {
-        HBRUSH fillBrush = CreateSolidBrush(RGB(0, 255, 255));
+        HBRUSH fillBrush = CreateSolidBrush(RGB(0, 210, 230));
         SelectObject(hdc, fillBrush);
         Ellipse(hdc, cx - 4, cy - 4, cx + 4, cy + 4);
         DeleteObject(fillBrush);
     }
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, enabled ? (checked ? RGB(0, 255, 255) : RGB(150, 200, 255)) : RGB(80, 80, 100));
-    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
-    HFONT oldFont = SelectObject(hdc, hFont);
+    SetTextColor(hdc, enabled ? (checked ? RGB(0, 210, 230) : RGB(140, 190, 220)) : RGB(80, 80, 100));
+    HFONT of = SelectObject(hdc, g_fontArial);
     DrawTextW(hdc, text, -1, &(RECT){r->x + 25, r->y, r->x + r->w, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
+    SelectObject(hdc, of);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -240,9 +252,8 @@ static void DrawEditBox(HDC hdc, ControlRect* r) {
     SelectObject(hdc, GetStockObject(NULL_BRUSH));
     Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(0, 255, 255));
-    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Consolas");
-    HFONT oldFont = SelectObject(hdc, hFont);
+    SetTextColor(hdc, RGB(0, 210, 230));
+    HFONT of = SelectObject(hdc, g_fontConsolas);
     DrawTextW(hdc, g_editText, -1, &(RECT){r->x + 5, r->y, r->x + r->w - 5, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     // 绘制光标
     if (g_hasFocus && (GetTickCount() - g_caretBlink) % 1000 < 500) {
@@ -255,8 +266,7 @@ static void DrawEditBox(HDC hdc, ControlRect* r) {
         MoveToEx(hdc, r->x + 5 + sz.cx, r->y + 5, 0);
         LineTo(hdc, r->x + 5 + sz.cx, r->y + r->h - 5);
     }
-    SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
+    SelectObject(hdc, of);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -273,6 +283,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             g_statusBar.y = rc.bottom - 25;
             g_statusBar.w = rc.right;
             g_statusBar.h = 25;
+            g_fontArial = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
+            g_fontArialBold = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
+            g_fontConsolas = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Consolas");
             SetTimer(hwnd, ID_TIMER_UPDATE, 1000, 0);
             return 0;
         }
@@ -297,47 +310,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DrawButton(hdc, &g_btnStart, L"开始", !g_isRunning);
             DrawButton(hdc, &g_btnCancel, L"取消", g_isRunning);
             // 绘制状态栏
-            HBRUSH statusBrush = CreateSolidBrush(RGB(10, 10, 20));
-            FillRect(hdc, &(RECT){g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h}, statusBrush);
-            HPEN statusPen = CreatePen(PS_SOLID, 1, RGB(40, 50, 60));
-            SelectObject(hdc, statusPen);
-            MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
-            LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
-            SetBkMode(hdc, TRANSPARENT);
-            HFONT statusFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
-            HFONT oldStatusFont = SelectObject(hdc, statusFont);
-            if (g_statusTime > 0 && GetTickCount() - g_statusTime < 3000) {
-                // 显示临时错误消息（红色）
-                SetTextColor(hdc, RGB(255, 100, 100));
-                DrawTextW(hdc, g_statusMsg, -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            } else {
-                // 显示默认信息（暗淡颜色）
-                SetTextColor(hdc, RGB(100, 120, 140));
-                DrawTextW(hdc, g_statusMsg, -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-            }
-            SelectObject(hdc, oldStatusFont);
-            DeleteObject(statusFont);
-            DeleteObject(statusBrush);
-            DeleteObject(statusPen);
-            // 最后绘制边框（霓虹色）- 确保在所有内容之上，完整围绕窗口
-            HPEN borderPen = CreatePen(PS_SOLID, BORDER_WIDTH, RGB(0, 200, 255));
-            HPEN oldPen = SelectObject(hdc, borderPen);
+            DrawStatusBar(hdc);
+            // 最后绘制边框（霓虹色）
+            HPEN p = CreatePen(PS_SOLID, BORDER_WIDTH, RGB(0, 200, 255));
+            HPEN op = SelectObject(hdc, p);
             SelectObject(hdc, GetStockObject(NULL_BRUSH));
-            // 绘制外层边框（窗口最边缘，从0,0开始）
-            // 上边（从左上角到右上角）
-            MoveToEx(hdc, 0, 0, 0);
-            LineTo(hdc, rc.right, 0);
-            // 右边（从右上角到右下角）
-            MoveToEx(hdc, rc.right - 1, 0, 0);
-            LineTo(hdc, rc.right - 1, rc.bottom);
-            // 下边（从右下角到左下角）
-            MoveToEx(hdc, rc.right - 1, rc.bottom - 1, 0);
-            LineTo(hdc, 0, rc.bottom - 1);
-            // 左边（从左下角到左上角）
-            MoveToEx(hdc, 0, rc.bottom - 1, 0);
-            LineTo(hdc, 0, 0);
-            SelectObject(hdc, oldPen);
-            DeleteObject(borderPen);
+            Rectangle(hdc, 0, 0, rc.right, rc.bottom);
+            SelectObject(hdc, op);
+            DeleteObject(p);
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -386,7 +366,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 g_isCountdownMode = TRUE;
                 int i = 0;
                 while (i < 8) {
-                    g_editText[i] = L"00:00:60"[i];
+                    g_editText[i] = L"00:05:00"[i];
                     i++;
                 }
                 g_editText[i] = 0;
@@ -479,6 +459,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     g_seconds = ts % 60;
                 }
                 g_isRunning = TRUE;
+                SetTimer(hwnd, ID_TIMER_UPDATE, 1000, 0);
                 ExecuteShutdown(ts);
                 g_hasFocus = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
@@ -622,6 +603,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if (g_isRunning) {
                 KillTimer(hwnd, ID_TIMER_UPDATE);
             }
+            DeleteObject(g_fontArial);
+            DeleteObject(g_fontArialBold);
+            DeleteObject(g_fontConsolas);
             PostQuitMessage(0);
             return 0;
         }
