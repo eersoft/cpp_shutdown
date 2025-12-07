@@ -320,6 +320,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
             LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
             SetBkMode(hdc, TRANSPARENT);
+            HFONT statusFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
+            HFONT oldStatusFont = SelectObject(hdc, statusFont);
             if (g_statusTime > 0 && GetTickCount() - g_statusTime < 3000) {
                 // 显示临时错误消息（红色）
                 SetTextColor(hdc, RGB(255, 100, 100));
@@ -329,6 +331,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 SetTextColor(hdc, RGB(100, 120, 140));
                 DrawTextW(hdc, L"@吾爱破解 esMoneky", -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             }
+            SelectObject(hdc, oldStatusFont);
+            DeleteObject(statusFont);
             DeleteObject(statusBrush);
             DeleteObject(statusPen);
             // 最后绘制边框（霓虹色）- 确保在所有内容之上，完整围绕窗口
@@ -492,6 +496,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 KillTimer(hwnd, ID_TIMER_UPDATE);
                 g_isRunning = FALSE;
                 g_hours = g_minutes = g_seconds = 0;
+                g_hasFocus = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
             } else if (g_btnMinimize.pressed && PtInControlRect(&g_btnMinimize, x, y)) {
                 g_btnMinimize.pressed = FALSE;
