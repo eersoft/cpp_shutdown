@@ -3,7 +3,7 @@
 
 #define ID_TIMER_UPDATE 1005
 #define TITLE_BAR_HEIGHT 30
-#define BORDER_WIDTH 3
+#define BORDER_WIDTH 1
 
 // 控件区域定义
 typedef struct {
@@ -315,7 +315,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             // 绘制状态栏
             HBRUSH statusBrush = CreateSolidBrush(RGB(10, 10, 20));
             FillRect(hdc, &(RECT){g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h}, statusBrush);
-            HPEN statusPen = CreatePen(PS_SOLID, 1, RGB(0, 150, 200));
+            HPEN statusPen = CreatePen(PS_SOLID, 1, RGB(40, 50, 60));
             SelectObject(hdc, statusPen);
             MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
             LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
