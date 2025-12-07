@@ -1,9 +1,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#define ID_EDIT_TIME 1001
 #define ID_TIMER_UPDATE 1005
-#define ID_TIMER_STATUS 1006
+#define TITLE_BAR_HEIGHT 30
+#define BORDER_WIDTH 2
 
 // 控件区域定义
 typedef struct {
@@ -12,14 +12,16 @@ typedef struct {
     BOOL pressed;
 } ControlRect;
 
-ControlRect g_radioCountdown = {20, 15, 80, 25, 0, 0};
-ControlRect g_radioSchedule = {110, 15, 80, 25, 0, 0};
-ControlRect g_btnStart = {20, 85, 80, 30, 0, 0};
-ControlRect g_btnCancel = {110, 85, 80, 30, 0, 0};
-ControlRect g_timeDisplay = {20, 125, 170, 25, 0, 0};
+ControlRect g_radioCountdown = {20, 50, 80, 25, 0, 0};
+ControlRect g_radioSchedule = {110, 50, 80, 25, 0, 0};
+ControlRect g_editTime = {20, 85, 170, 25, 0, 0};
+ControlRect g_btnStart = {20, 120, 80, 30, 0, 0};
+ControlRect g_btnCancel = {110, 120, 80, 30, 0, 0};
+ControlRect g_timeDisplay = {20, 160, 170, 30, 0, 0};
 ControlRect g_statusBar = {0, 0, 0, 25, 0, 0};
+ControlRect g_btnMinimize = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
+ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 
-HWND hEditTime;
 HWND hwndMain;
 int g_hours = 0;
 int g_minutes = 0;
@@ -28,6 +30,10 @@ BOOL g_isRunning = FALSE;
 BOOL g_isCountdownMode = TRUE;
 WCHAR g_statusMsg[64] = {0};
 DWORD g_statusTime = 0;
+WCHAR g_editText[32] = L"00:00:60";
+int g_caretPos = 8;
+BOOL g_hasFocus = FALSE;
+DWORD g_caretBlink = 0;
 
 // 执行关机命令
 static void ExecuteShutdown(int sec) {
@@ -131,76 +137,153 @@ static BOOL PtInControlRect(ControlRect* r, int x, int y) {
     return x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h;
 }
 
-// 绘制圆角矩形
-static void DrawRoundRect(HDC hdc, int x, int y, int w, int h, int r, HBRUSH brush) {
-    RoundRect(hdc, x, y, x + w, y + h, r, r);
+// 绘制标题栏
+static void DrawTitleBar(HDC hdc, int w) {
+    // 背景渐变（深色）
+    RECT rc = {0, 0, w, TITLE_BAR_HEIGHT};
+    HBRUSH bgBrush = CreateSolidBrush(RGB(20, 20, 30));
+    FillRect(hdc, &rc, bgBrush);
+    DeleteObject(bgBrush);
+    
+    // 标题文字（霓虹青色）
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, RGB(0, 255, 255));
+    HFONT hFont = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
+    HFONT oldFont = SelectObject(hdc, hFont);
+    DrawTextW(hdc, L"Shutdown Timer v1.0", -1, &(RECT){10, 0, w - 60, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(hdc, oldFont);
+    DeleteObject(hFont);
+    
+    // 更新按钮位置
+    g_btnMinimize.x = w - 60;
+    g_btnClose.x = w - 30;
 }
 
-// 绘制按钮
-static void DrawButton(HDC hdc, ControlRect* r, const WCHAR* text, BOOL enabled) {
-    HBRUSH bgBrush, borderBrush;
-    HPEN pen;
-    if (!enabled) {
-        bgBrush = CreateSolidBrush(RGB(240, 240, 240));
-        borderBrush = CreateSolidBrush(RGB(200, 200, 200));
-    } else if (r->pressed) {
-        bgBrush = CreateSolidBrush(RGB(100, 150, 200));
-        borderBrush = CreateSolidBrush(RGB(80, 120, 180));
-    } else if (r->hover) {
-        bgBrush = CreateSolidBrush(RGB(120, 170, 220));
-        borderBrush = CreateSolidBrush(RGB(100, 150, 200));
-    } else {
-        bgBrush = CreateSolidBrush(RGB(110, 160, 210));
-        borderBrush = CreateSolidBrush(RGB(90, 140, 190));
-    }
-    pen = CreatePen(PS_SOLID, 1, RGB(70, 110, 160));
-    SelectObject(hdc, pen);
-    SelectObject(hdc, bgBrush);
-    DrawRoundRect(hdc, r->x, r->y, r->w, r->h, 5, bgBrush);
-    SelectObject(hdc, borderBrush);
-    FrameRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, borderBrush);
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, enabled ? RGB(255, 255, 255) : RGB(150, 150, 150));
-    DrawTextW(hdc, text, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+// 绘制最小化按钮
+static void DrawMinimizeButton(HDC hdc, ControlRect* r) {
+    HBRUSH bgBrush = r->hover ? CreateSolidBrush(RGB(60, 60, 80)) : CreateSolidBrush(RGB(40, 40, 50));
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
     DeleteObject(bgBrush);
-    DeleteObject(borderBrush);
+    HPEN pen = CreatePen(PS_SOLID, 1, RGB(0, 255, 255));
+    SelectObject(hdc, pen);
+    MoveToEx(hdc, r->x + 8, r->y + r->h / 2, 0);
+    LineTo(hdc, r->x + r->w - 8, r->y + r->h / 2);
     DeleteObject(pen);
 }
 
-// 绘制单选按钮
+// 绘制关闭按钮
+static void DrawCloseButton(HDC hdc, ControlRect* r) {
+    HBRUSH bgBrush = r->hover ? CreateSolidBrush(RGB(200, 50, 50)) : CreateSolidBrush(RGB(60, 40, 40));
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
+    DeleteObject(bgBrush);
+    HPEN pen = CreatePen(PS_SOLID, 2, RGB(255, 255, 255));
+    SelectObject(hdc, pen);
+    MoveToEx(hdc, r->x + 8, r->y + 8, 0);
+    LineTo(hdc, r->x + r->w - 8, r->y + r->h - 8);
+    MoveToEx(hdc, r->x + r->w - 8, r->y + 8, 0);
+    LineTo(hdc, r->x + 8, r->y + r->h - 8);
+    DeleteObject(pen);
+}
+
+// 绘制按钮（Keygen风格）
+static void DrawButton(HDC hdc, ControlRect* r, const WCHAR* text, BOOL enabled) {
+    COLORREF bgColor, borderColor, textColor;
+    if (!enabled) {
+        bgColor = RGB(30, 30, 40);
+        borderColor = RGB(50, 50, 60);
+        textColor = RGB(100, 100, 100);
+    } else if (r->pressed) {
+        bgColor = RGB(0, 150, 200);
+        borderColor = RGB(0, 200, 255);
+        textColor = RGB(255, 255, 255);
+    } else if (r->hover) {
+        bgColor = RGB(0, 100, 150);
+        borderColor = RGB(0, 200, 255);
+        textColor = RGB(255, 255, 255);
+    } else {
+        bgColor = RGB(0, 80, 120);
+        borderColor = RGB(0, 150, 200);
+        textColor = RGB(200, 240, 255);
+    }
+    HBRUSH bgBrush = CreateSolidBrush(bgColor);
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
+    HPEN pen = CreatePen(PS_SOLID, 1, borderColor);
+    SelectObject(hdc, pen);
+    SelectObject(hdc, GetStockObject(NULL_BRUSH));
+    Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, textColor);
+    DrawTextW(hdc, text, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    DeleteObject(bgBrush);
+    DeleteObject(pen);
+}
+
+// 绘制单选按钮（Keygen风格）
 static void DrawRadio(HDC hdc, ControlRect* r, const WCHAR* text, BOOL checked, BOOL enabled) {
     int cx = r->x + 12, cy = r->y + r->h / 2;
-    HBRUSH bgBrush = CreateSolidBrush(RGB(255, 255, 255));
-    HPEN pen = CreatePen(PS_SOLID, 1, enabled ? RGB(100, 100, 100) : RGB(200, 200, 200));
+    COLORREF borderColor = enabled ? (checked ? RGB(0, 255, 255) : RGB(100, 150, 200)) : RGB(60, 60, 80);
+    HPEN pen = CreatePen(PS_SOLID, 1, borderColor);
+    HBRUSH bgBrush = CreateSolidBrush(RGB(20, 20, 30));
     SelectObject(hdc, pen);
     SelectObject(hdc, bgBrush);
     Ellipse(hdc, cx - 7, cy - 7, cx + 7, cy + 7);
     if (checked && enabled) {
-        HBRUSH fillBrush = CreateSolidBrush(RGB(50, 120, 200));
+        HBRUSH fillBrush = CreateSolidBrush(RGB(0, 255, 255));
         SelectObject(hdc, fillBrush);
         Ellipse(hdc, cx - 4, cy - 4, cx + 4, cy + 4);
         DeleteObject(fillBrush);
     }
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, enabled ? RGB(0, 0, 0) : RGB(150, 150, 150));
+    SetTextColor(hdc, enabled ? (checked ? RGB(0, 255, 255) : RGB(150, 200, 255)) : RGB(80, 80, 100));
     DrawTextW(hdc, text, -1, &(RECT){r->x + 25, r->y, r->x + r->w, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
 
-// 绘制时间显示
-static void DrawTimeDisplay(HDC hdc, ControlRect* r) {
-    WCHAR tstr[16];
-    FormatTime(g_hours, g_minutes, g_seconds, tstr);
-    HBRUSH bgBrush = CreateSolidBrush(RGB(240, 248, 255));
+// 绘制文本框（Keygen风格）
+static void DrawEditBox(HDC hdc, ControlRect* r) {
+    COLORREF borderColor = g_hasFocus ? RGB(0, 255, 255) : RGB(100, 150, 200);
+    HBRUSH bgBrush = CreateSolidBrush(RGB(10, 10, 20));
     FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
-    HPEN pen = CreatePen(PS_SOLID, 1, RGB(200, 200, 200));
+    HPEN pen = CreatePen(PS_SOLID, 1, borderColor);
     SelectObject(hdc, pen);
     SelectObject(hdc, GetStockObject(NULL_BRUSH));
     Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(0, 100, 200));
-    HFONT hFont = CreateFont(18, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
+    SetTextColor(hdc, RGB(0, 255, 255));
+    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Consolas");
+    HFONT oldFont = SelectObject(hdc, hFont);
+    DrawTextW(hdc, g_editText, -1, &(RECT){r->x + 5, r->y, r->x + r->w - 5, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    // 绘制光标
+    if (g_hasFocus && (GetTickCount() - g_caretBlink) % 1000 < 500) {
+        SIZE sz;
+        WCHAR temp[32];
+        int i = 0;
+        while (i < g_caretPos && g_editText[i]) temp[i] = g_editText[i], i++;
+        temp[i] = 0;
+        GetTextExtentPoint32W(hdc, temp, i, &sz);
+        MoveToEx(hdc, r->x + 5 + sz.cx, r->y + 5, 0);
+        LineTo(hdc, r->x + 5 + sz.cx, r->y + r->h - 5);
+    }
+    SelectObject(hdc, oldFont);
+    DeleteObject(hFont);
+    DeleteObject(bgBrush);
+    DeleteObject(pen);
+}
+
+// 绘制时间显示（Keygen风格）
+static void DrawTimeDisplay(HDC hdc, ControlRect* r) {
+    WCHAR tstr[16];
+    FormatTime(g_hours, g_minutes, g_seconds, tstr);
+    HBRUSH bgBrush = CreateSolidBrush(RGB(5, 5, 15));
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
+    HPEN pen = CreatePen(PS_SOLID, 2, RGB(0, 255, 255));
+    SelectObject(hdc, pen);
+    SelectObject(hdc, GetStockObject(NULL_BRUSH));
+    Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, RGB(0, 255, 255));
+    HFONT hFont = CreateFont(20, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Consolas");
     HFONT oldFont = SelectObject(hdc, hFont);
     DrawTextW(hdc, tstr, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldFont);
@@ -220,11 +303,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             g_statusBar.y = rc.bottom - 25;
             g_statusBar.w = rc.right;
             g_statusBar.h = 25;
-            hEditTime = CreateWindowW(L"EDIT", L"00:00:60",
-                WS_VISIBLE | WS_CHILD | WS_BORDER | ES_CENTER,
-                20, 50, 170, 25, hwnd, (HMENU)ID_EDIT_TIME, 0, 0);
-            HFONT hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-            SendMessage(hEditTime, WM_SETFONT, (WPARAM)hFont, TRUE);
+            SetTimer(hwnd, ID_TIMER_UPDATE, 1000, 0);
             return 0;
         }
         
@@ -233,38 +312,67 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             HDC hdc = BeginPaint(hwnd, &ps);
             RECT rc;
             GetClientRect(hwnd, &rc);
-            // 绘制背景
-            FillRect(hdc, &rc, (HBRUSH)(COLOR_WINDOW + 1));
+            // 绘制背景（深色Keygen风格）
+            HBRUSH bgBrush = CreateSolidBrush(RGB(15, 15, 25));
+            FillRect(hdc, &rc, bgBrush);
+            DeleteObject(bgBrush);
+            // 绘制边框（霓虹色）
+            HPEN borderPen = CreatePen(PS_SOLID, BORDER_WIDTH, RGB(0, 200, 255));
+            SelectObject(hdc, borderPen);
+            SelectObject(hdc, GetStockObject(NULL_BRUSH));
+            Rectangle(hdc, BORDER_WIDTH/2, BORDER_WIDTH/2, rc.right - BORDER_WIDTH/2, rc.bottom - BORDER_WIDTH/2);
+            DeleteObject(borderPen);
+            // 绘制标题栏
+            DrawTitleBar(hdc, rc.right);
+            DrawMinimizeButton(hdc, &g_btnMinimize);
+            DrawCloseButton(hdc, &g_btnClose);
             // 绘制控件
             DrawRadio(hdc, &g_radioCountdown, L"倒计时", g_isCountdownMode, !g_isRunning);
             DrawRadio(hdc, &g_radioSchedule, L"定时", !g_isCountdownMode, !g_isRunning);
+            DrawEditBox(hdc, &g_editTime);
             DrawButton(hdc, &g_btnStart, L"开始", !g_isRunning);
             DrawButton(hdc, &g_btnCancel, L"取消", g_isRunning);
             DrawTimeDisplay(hdc, &g_timeDisplay);
             // 绘制状态栏
-            HBRUSH statusBrush = CreateSolidBrush(RGB(245, 245, 245));
+            HBRUSH statusBrush = CreateSolidBrush(RGB(10, 10, 20));
             FillRect(hdc, &(RECT){g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h}, statusBrush);
-            HPEN pen = CreatePen(PS_SOLID, 1, RGB(220, 220, 220));
-            SelectObject(hdc, pen);
+            HPEN statusPen = CreatePen(PS_SOLID, 1, RGB(0, 150, 200));
+            SelectObject(hdc, statusPen);
             MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
             LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
             if (g_statusMsg[0] && GetTickCount() - g_statusTime < 3000) {
                 SetBkMode(hdc, TRANSPARENT);
-                SetTextColor(hdc, RGB(200, 50, 50));
+                SetTextColor(hdc, RGB(255, 100, 100));
                 DrawTextW(hdc, g_statusMsg, -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             }
             DeleteObject(statusBrush);
-            DeleteObject(pen);
+            DeleteObject(statusPen);
             EndPaint(hwnd, &ps);
             return 0;
+        }
+        
+        case WM_NCHITTEST: {
+            POINT pt = {LOWORD(lParam), HIWORD(lParam)};
+            ScreenToClient(hwnd, &pt);
+            RECT rc;
+            GetClientRect(hwnd, &rc);
+            // 标题栏区域可拖动
+            if (pt.y < TITLE_BAR_HEIGHT && pt.x < rc.right - 60) {
+                return HTCAPTION;
+            }
+            // 按钮区域
+            if (PtInControlRect(&g_btnMinimize, pt.x, pt.y) || PtInControlRect(&g_btnClose, pt.x, pt.y)) {
+                return HTCLIENT;
+            }
+            return DefWindowProc(hwnd, uMsg, wParam, lParam);
         }
         
         case WM_MOUSEMOVE: {
             int x = LOWORD(lParam), y = HIWORD(lParam);
             BOOL redraw = FALSE;
-            ControlRect* controls[] = {&g_radioCountdown, &g_radioSchedule, &g_btnStart, &g_btnCancel};
+            ControlRect* controls[] = {&g_radioCountdown, &g_radioSchedule, &g_btnStart, &g_btnCancel, &g_btnMinimize, &g_btnClose};
             int i;
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < 6; i++) {
                 BOOL hover = PtInControlRect(controls[i], x, y);
                 if (controls[i]->hover != hover) {
                     controls[i]->hover = hover;
@@ -277,33 +385,55 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         
         case WM_LBUTTONDOWN: {
             int x = LOWORD(lParam), y = HIWORD(lParam);
-            if (PtInControlRect(&g_radioCountdown, x, y) && !g_isRunning) {
+                if (PtInControlRect(&g_radioCountdown, x, y) && !g_isRunning) {
                 g_isCountdownMode = TRUE;
-                SetWindowText(hEditTime, L"00:00:60");
+                const WCHAR* src = L"00:00:60";
+                int i = 0;
+                while (src[i] && i < 31) {
+                    g_editText[i] = src[i];
+                    i++;
+                }
+                g_editText[i] = 0;
+                g_caretPos = i;
                 InvalidateRect(hwnd, 0, FALSE);
             } else if (PtInControlRect(&g_radioSchedule, x, y) && !g_isRunning) {
                 g_isCountdownMode = FALSE;
                 SYSTEMTIME st;
                 GetLocalTime(&st);
-                WCHAR ts[16];
                 int h = (st.wHour + 1) % 24, m = st.wMinute;
-                ts[0] = L'0' + (h / 10);
-                ts[1] = L'0' + (h % 10);
-                ts[2] = L':';
-                ts[3] = L'0' + (m / 10);
-                ts[4] = L'0' + (m % 10);
-                ts[5] = L':';
-                ts[6] = L'0';
-                ts[7] = L'0';
-                ts[8] = 0;
-                SetWindowText(hEditTime, ts);
+                g_editText[0] = L'0' + (h / 10);
+                g_editText[1] = L'0' + (h % 10);
+                g_editText[2] = L':';
+                g_editText[3] = L'0' + (m / 10);
+                g_editText[4] = L'0' + (m % 10);
+                g_editText[5] = L':';
+                g_editText[6] = L'0';
+                g_editText[7] = L'0';
+                g_editText[8] = 0;
+                g_caretPos = 8;
                 InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_editTime, x, y) && !g_isRunning) {
+                g_hasFocus = TRUE;
+                g_caretBlink = GetTickCount();
+                RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                InvalidateRect(hwnd, &rc, FALSE);
+                SetFocus(hwnd);
             } else if (PtInControlRect(&g_btnStart, x, y) && !g_isRunning) {
                 g_btnStart.pressed = TRUE;
                 InvalidateRect(hwnd, 0, FALSE);
             } else if (PtInControlRect(&g_btnCancel, x, y) && g_isRunning) {
                 g_btnCancel.pressed = TRUE;
                 InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_btnMinimize, x, y)) {
+                g_btnMinimize.pressed = TRUE;
+                InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_btnClose, x, y)) {
+                g_btnClose.pressed = TRUE;
+                InvalidateRect(hwnd, 0, FALSE);
+            } else if (!PtInControlRect(&g_editTime, x, y)) {
+                g_hasFocus = FALSE;
+                RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                InvalidateRect(hwnd, &rc, FALSE);
             }
             return 0;
         }
@@ -312,10 +442,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int x = LOWORD(lParam), y = HIWORD(lParam);
             if (g_btnStart.pressed && PtInControlRect(&g_btnStart, x, y)) {
                 g_btnStart.pressed = FALSE;
-                WCHAR buf[32];
-                GetWindowText(hEditTime, buf, 32);
                 int h = 0, m = 0, s = 0, ts = 0;
-                if (!ParseTimeString(buf, &h, &m, &s)) {
+                if (!ParseTimeString(g_editText, &h, &m, &s)) {
                     ShowStatus(L"格式错误");
                     InvalidateRect(hwnd, 0, FALSE);
                     return 0;
@@ -353,57 +481,116 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 }
                 g_isRunning = TRUE;
                 ExecuteShutdown(ts);
-                SetTimer(hwnd, ID_TIMER_UPDATE, 1000, 0);
-                EnableWindow(hEditTime, FALSE);
+                g_hasFocus = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
             } else if (g_btnCancel.pressed && PtInControlRect(&g_btnCancel, x, y)) {
                 g_btnCancel.pressed = FALSE;
                 CancelShutdownCmd();
                 KillTimer(hwnd, ID_TIMER_UPDATE);
                 g_isRunning = FALSE;
-                EnableWindow(hEditTime, TRUE);
                 g_hours = g_minutes = g_seconds = 0;
                 InvalidateRect(hwnd, 0, FALSE);
+            } else if (g_btnMinimize.pressed && PtInControlRect(&g_btnMinimize, x, y)) {
+                g_btnMinimize.pressed = FALSE;
+                ShowWindow(hwnd, SW_MINIMIZE);
+            } else if (g_btnClose.pressed && PtInControlRect(&g_btnClose, x, y)) {
+                g_btnClose.pressed = FALSE;
+                if (g_isRunning) CancelShutdownCmd();
+                DestroyWindow(hwnd);
             } else {
-                g_btnStart.pressed = g_btnCancel.pressed = FALSE;
+                g_btnStart.pressed = g_btnCancel.pressed = g_btnMinimize.pressed = g_btnClose.pressed = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
             }
             return 0;
         }
         
-        case WM_TIMER: {
-            if (wParam == ID_TIMER_UPDATE && g_isRunning) {
-                if (!g_isCountdownMode) {
-                    WCHAR buf[32];
-                    GetWindowText(hEditTime, buf, 32);
-                    int h = 0, m = 0, s = 0;
-                    if (ParseTimeString(buf, &h, &m, &s)) {
-                        int ts = CalculateSecondsToTime(h, m, s);
-                        g_hours = ts / 3600;
-                        g_minutes = (ts % 3600) / 60;
-                        g_seconds = ts % 60;
+        case WM_KEYDOWN: {
+            if (g_hasFocus && !g_isRunning) {
+                if (wParam == VK_BACK && g_caretPos > 0) {
+                    int i = g_caretPos - 1;
+                    while (g_editText[i]) {
+                        g_editText[i] = g_editText[i + 1];
+                        i++;
                     }
-                } else {
-                    if (g_seconds > 0) {
-                        g_seconds--;
-                    } else if (g_minutes > 0) {
-                        g_minutes--;
-                        g_seconds = 59;
-                    } else if (g_hours > 0) {
-                        g_hours--;
-                        g_minutes = 59;
-                        g_seconds = 59;
-                    } else {
-                        KillTimer(hwnd, ID_TIMER_UPDATE);
-                        g_isRunning = FALSE;
-                        EnableWindow(hEditTime, TRUE);
-                        ShowStatus(L"正在关机...");
-                        InvalidateRect(hwnd, 0, FALSE);
-                        return 0;
+                    g_caretPos--;
+                    g_caretBlink = GetTickCount();
+                    RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                    InvalidateRect(hwnd, &rc, FALSE);
+                } else if (wParam == VK_LEFT && g_caretPos > 0) {
+                    g_caretPos--;
+                    g_caretBlink = GetTickCount();
+                    RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                    InvalidateRect(hwnd, &rc, FALSE);
+                } else if (wParam == VK_RIGHT && g_caretPos < 31 && g_editText[g_caretPos]) {
+                    g_caretPos++;
+                    g_caretBlink = GetTickCount();
+                    RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                    InvalidateRect(hwnd, &rc, FALSE);
+                }
+            }
+            return 0;
+        }
+        
+        case WM_CHAR: {
+            if (g_hasFocus && !g_isRunning && wParam >= 32) {
+                WCHAR ch = (WCHAR)wParam;
+                if ((ch >= L'0' && ch <= L'9') || ch == L':') {
+                    int len = 0;
+                    while (g_editText[len]) len++;
+                    if (len < 31) {
+                        int i = len;
+                        while (i > g_caretPos) {
+                            g_editText[i] = g_editText[i - 1];
+                            i--;
+                        }
+                        g_editText[g_caretPos] = ch;
+                        g_caretPos++;
+                        g_caretBlink = GetTickCount();
+                        RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                        InvalidateRect(hwnd, &rc, FALSE);
                     }
                 }
-                RECT rc = {g_timeDisplay.x, g_timeDisplay.y, g_timeDisplay.x + g_timeDisplay.w, g_timeDisplay.y + g_timeDisplay.h};
-                InvalidateRect(hwnd, &rc, FALSE);
+            }
+            return 0;
+        }
+        
+        case WM_TIMER: {
+            if (wParam == ID_TIMER_UPDATE) {
+                if (g_isRunning) {
+                    if (!g_isCountdownMode) {
+                        int h = 0, m = 0, s = 0;
+                        if (ParseTimeString(g_editText, &h, &m, &s)) {
+                            int ts = CalculateSecondsToTime(h, m, s);
+                            g_hours = ts / 3600;
+                            g_minutes = (ts % 3600) / 60;
+                            g_seconds = ts % 60;
+                        }
+                    } else {
+                        if (g_seconds > 0) {
+                            g_seconds--;
+                        } else if (g_minutes > 0) {
+                            g_minutes--;
+                            g_seconds = 59;
+                        } else if (g_hours > 0) {
+                            g_hours--;
+                            g_minutes = 59;
+                            g_seconds = 59;
+                        } else {
+                            KillTimer(hwnd, ID_TIMER_UPDATE);
+                            g_isRunning = FALSE;
+                            ShowStatus(L"正在关机...");
+                            InvalidateRect(hwnd, 0, FALSE);
+                            return 0;
+                        }
+                    }
+                    RECT rc = {g_timeDisplay.x, g_timeDisplay.y, g_timeDisplay.x + g_timeDisplay.w, g_timeDisplay.y + g_timeDisplay.h};
+                    InvalidateRect(hwnd, &rc, FALSE);
+                }
+                if (g_hasFocus) {
+                    g_caretBlink = GetTickCount();
+                    RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                    InvalidateRect(hwnd, &rc, FALSE);
+                }
             }
             return 0;
         }
@@ -447,10 +634,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassW(&wc);
-    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"关机工具",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 220, 200, 0, 0, hInstance, 0);
+    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"Shutdown Timer",
+        WS_POPUP | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, 220, 220, 0, 0, hInstance, 0);
     if (hwnd == NULL) return 0;
+    // 居中显示
+    RECT rc;
+    GetWindowRect(hwnd, &rc);
+    int x = (GetSystemMetrics(SM_CXSCREEN) - (rc.right - rc.left)) / 2;
+    int y = (GetSystemMetrics(SM_CYSCREEN) - (rc.bottom - rc.top)) / 2;
+    SetWindowPos(hwnd, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
     MSG msg;
