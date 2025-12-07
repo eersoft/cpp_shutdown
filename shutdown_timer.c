@@ -8,8 +8,7 @@
 // 控件区域定义
 typedef struct {
     int x, y, w, h;
-    BOOL hover;
-    BOOL pressed;
+    BOOL hover, pressed;
 } ControlRect;
 
 ControlRect g_radioCountdown = {20, 50, 80, 25, 0, 0};
@@ -22,29 +21,23 @@ ControlRect g_btnMinimize = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 
 HWND hwndMain;
-int g_hours = 0;
-int g_minutes = 0;
-int g_seconds = 0;
-BOOL g_isRunning = FALSE;
-BOOL g_isCountdownMode = TRUE;
+int g_hours, g_minutes, g_seconds;
+BOOL g_isRunning, g_isCountdownMode = TRUE;
 WCHAR g_statusMsg[64] = L"@吾爱破解 esMoneky";
-DWORD g_statusTime = 0;
+DWORD g_statusTime;
 WCHAR g_editText[32] = L"00:00:60";
 int g_caretPos = 8;
-BOOL g_hasFocus = FALSE;
-DWORD g_caretBlink = 0;
+BOOL g_hasFocus;
+DWORD g_caretBlink;
 
 // 执行关机命令
 static void ExecuteShutdown(int sec) {
     WCHAR cmd[32] = L"shutdown.exe -s -t ";
     WCHAR* p = cmd + 18;
     int n = sec, len = 0, i;
-    do { len++; n /= 10; } while (n);
+    do len++, n /= 10; while (n);
     n = sec;
-    for (i = len - 1; i >= 0; i--) {
-        p[i] = L'0' + (n % 10);
-        n /= 10;
-    }
+    for (i = len - 1; i >= 0; i--) p[i] = L'0' + (n % 10), n /= 10;
     p[len] = 0;
     STARTUPINFOW si = {sizeof(si)};
     PROCESS_INFORMATION pi;
@@ -121,10 +114,7 @@ static int CalculateSecondsToTime(int th, int tm, int ts) {
 // 显示状态消息
 static void ShowStatus(const WCHAR* msg) {
     int i = 0;
-    while (msg[i] && i < 63) {
-        g_statusMsg[i] = msg[i];
-        i++;
-    }
+    while (msg[i] && i < 63) g_statusMsg[i] = msg[i], i++;
     g_statusMsg[i] = 0;
     g_statusTime = GetTickCount();
     RECT rc = {g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h};
@@ -138,57 +128,48 @@ static BOOL PtInControlRect(ControlRect* r, int x, int y) {
 
 // 绘制标题栏
 static void DrawTitleBar(HDC hdc, int w) {
-    // 背景色（使用关闭按钮的背景色以区分窗体区域）
     RECT rc = {0, 0, w, TITLE_BAR_HEIGHT};
-    HBRUSH bgBrush = CreateSolidBrush(RGB(60, 40, 40));
-    FillRect(hdc, &rc, bgBrush);
-    DeleteObject(bgBrush);
-    
-    // 标题文字（霓虹青色）
+    HBRUSH b = CreateSolidBrush(RGB(60, 40, 40));
+    FillRect(hdc, &rc, b);
+    DeleteObject(b);
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, RGB(0, 255, 255));
-    HFONT hFont = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
-    HFONT oldFont = SelectObject(hdc, hFont);
+    HFONT f = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
+    HFONT of = SelectObject(hdc, f);
     DrawTextW(hdc, L"定时关机", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    
-    // 在标题栏右侧显示倒计时时间
-    WCHAR tstr[16];
-    FormatTime(g_hours, g_minutes, g_seconds, tstr);
-    SetTextColor(hdc, RGB(0, 255, 255));
-    DrawTextW(hdc, tstr, -1, &(RECT){w - 120, 0, w - 60, TITLE_BAR_HEIGHT}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    
-    SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
-    
-    // 更新按钮位置
+    WCHAR t[16];
+    FormatTime(g_hours, g_minutes, g_seconds, t);
+    DrawTextW(hdc, t, -1, &(RECT){w - 120, 0, w - 60, TITLE_BAR_HEIGHT}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(hdc, of);
+    DeleteObject(f);
     g_btnMinimize.x = w - 60;
     g_btnClose.x = w - 30;
 }
 
 // 绘制最小化按钮
 static void DrawMinimizeButton(HDC hdc, ControlRect* r) {
-    HBRUSH bgBrush = r->hover ? CreateSolidBrush(RGB(60, 60, 80)) : CreateSolidBrush(RGB(40, 40, 50));
-    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
-    DeleteObject(bgBrush);
-    HPEN pen = CreatePen(PS_SOLID, 1, RGB(0, 255, 255));
-    SelectObject(hdc, pen);
+    HBRUSH b = CreateSolidBrush(r->hover ? RGB(60, 60, 80) : RGB(40, 40, 50));
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, b);
+    DeleteObject(b);
+    HPEN p = CreatePen(PS_SOLID, 1, RGB(0, 255, 255));
+    SelectObject(hdc, p);
     MoveToEx(hdc, r->x + 8, r->y + r->h / 2, 0);
     LineTo(hdc, r->x + r->w - 8, r->y + r->h / 2);
-    DeleteObject(pen);
+    DeleteObject(p);
 }
 
 // 绘制关闭按钮
 static void DrawCloseButton(HDC hdc, ControlRect* r) {
-    HBRUSH bgBrush = r->hover ? CreateSolidBrush(RGB(200, 50, 50)) : CreateSolidBrush(RGB(60, 40, 40));
-    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
-    DeleteObject(bgBrush);
-    HPEN pen = CreatePen(PS_SOLID, 2, RGB(255, 255, 255));
-    SelectObject(hdc, pen);
+    HBRUSH b = CreateSolidBrush(r->hover ? RGB(200, 50, 50) : RGB(60, 40, 40));
+    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, b);
+    DeleteObject(b);
+    HPEN p = CreatePen(PS_SOLID, 2, RGB(255, 255, 255));
+    SelectObject(hdc, p);
     MoveToEx(hdc, r->x + 8, r->y + 8, 0);
     LineTo(hdc, r->x + r->w - 8, r->y + r->h - 8);
     MoveToEx(hdc, r->x + r->w - 8, r->y + 8, 0);
     LineTo(hdc, r->x + 8, r->y + r->h - 8);
-    DeleteObject(pen);
+    DeleteObject(p);
 }
 
 // 绘制按钮（Keygen风格）
