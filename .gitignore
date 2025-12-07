@@ -1,0 +1,24 @@
+# 编译产物
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+
+# 临时文件
+*.tmp
+*.bak
+*.swp
+*~
+
+# 构建脚本输出
+build.bat
+
+# IDE文件
+.vs/
+.vscode/
+*.suo
+*.user
+*.sdf
+
