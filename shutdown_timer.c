@@ -3,7 +3,7 @@
 
 #define ID_TIMER_UPDATE 1005
 #define TITLE_BAR_HEIGHT 30
-#define BORDER_WIDTH 2
+#define BORDER_WIDTH 3
 
 // 控件区域定义
 typedef struct {
@@ -316,12 +316,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             HBRUSH bgBrush = CreateSolidBrush(RGB(15, 15, 25));
             FillRect(hdc, &rc, bgBrush);
             DeleteObject(bgBrush);
-            // 绘制边框（霓虹色）
-            HPEN borderPen = CreatePen(PS_SOLID, BORDER_WIDTH, RGB(0, 200, 255));
-            SelectObject(hdc, borderPen);
-            SelectObject(hdc, GetStockObject(NULL_BRUSH));
-            Rectangle(hdc, BORDER_WIDTH/2, BORDER_WIDTH/2, rc.right - BORDER_WIDTH/2, rc.bottom - BORDER_WIDTH/2);
-            DeleteObject(borderPen);
             // 绘制标题栏
             DrawTitleBar(hdc, rc.right);
             DrawMinimizeButton(hdc, &g_btnMinimize);
@@ -347,6 +341,25 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             }
             DeleteObject(statusBrush);
             DeleteObject(statusPen);
+            // 最后绘制边框（霓虹色）- 确保在所有内容之上，完整围绕窗口
+            HPEN borderPen = CreatePen(PS_SOLID, BORDER_WIDTH, RGB(0, 200, 255));
+            HPEN oldPen = SelectObject(hdc, borderPen);
+            SelectObject(hdc, GetStockObject(NULL_BRUSH));
+            // 绘制外层边框（窗口最边缘，从0,0开始）
+            // 上边（从左上角到右上角）
+            MoveToEx(hdc, 0, 0, 0);
+            LineTo(hdc, rc.right, 0);
+            // 右边（从右上角到右下角）
+            MoveToEx(hdc, rc.right - 1, 0, 0);
+            LineTo(hdc, rc.right - 1, rc.bottom);
+            // 下边（从右下角到左下角）
+            MoveToEx(hdc, rc.right - 1, rc.bottom - 1, 0);
+            LineTo(hdc, 0, rc.bottom - 1);
+            // 左边（从左下角到左上角）
+            MoveToEx(hdc, 0, rc.bottom - 1, 0);
+            LineTo(hdc, 0, 0);
+            SelectObject(hdc, oldPen);
+            DeleteObject(borderPen);
             EndPaint(hwnd, &ps);
             return 0;
         }
