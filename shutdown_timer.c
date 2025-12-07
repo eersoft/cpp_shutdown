@@ -24,7 +24,7 @@ ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 HWND hwndMain;
 int g_hours, g_minutes, g_seconds;
 BOOL g_isRunning, g_isCountdownMode = TRUE;
-WCHAR g_statusMsg[64] = L"@吾爱破解 esMoneky";
+WCHAR g_statusMsg[64] = L"esMoneky@吾爱";
 DWORD g_statusTime;
 WCHAR g_editText[32] = L"00:00:60";
 int g_caretPos = 8;
@@ -195,7 +195,11 @@ static void DrawButton(HDC hdc, ControlRect* r, const WCHAR* text, BOOL enabled)
     Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, textColor);
+    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
+    HFONT oldFont = SelectObject(hdc, hFont);
     DrawTextW(hdc, text, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(hdc, oldFont);
+    DeleteObject(hFont);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -217,7 +221,11 @@ static void DrawRadio(HDC hdc, ControlRect* r, const WCHAR* text, BOOL checked, 
     }
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, enabled ? (checked ? RGB(0, 255, 255) : RGB(150, 200, 255)) : RGB(80, 80, 100));
+    HFONT hFont = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
+    HFONT oldFont = SelectObject(hdc, hFont);
     DrawTextW(hdc, text, -1, &(RECT){r->x + 25, r->y, r->x + r->w, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(hdc, oldFont);
+    DeleteObject(hFont);
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -376,10 +384,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             int x = LOWORD(lParam), y = HIWORD(lParam);
                 if (PtInControlRect(&g_radioCountdown, x, y) && !g_isRunning) {
                 g_isCountdownMode = TRUE;
-                const WCHAR* src = L"00:00:60";
                 int i = 0;
-                while (src[i] && i < 31) {
-                    g_editText[i] = src[i];
+                while (i < 8) {
+                    g_editText[i] = L"00:00:60"[i];
                     i++;
                 }
                 g_editText[i] = 0;
@@ -442,27 +449,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 }
                 if (g_isCountdownMode) {
                     if (h < 0 || h > 99 || m < 0 || m > 99 || s < 0 || s > 99) {
-                        ShowStatus(L"时间范围错误");
+                        ShowStatus(L"范围错误");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
                     }
                     m += s / 60; s = s % 60;
                     h += m / 60; m = m % 60;
                     if (h > 99) {
-                        ShowStatus(L"时间范围错误");
+                        ShowStatus(L"范围错误");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
                     }
                     ts = h * 3600 + m * 60 + s;
                     if (ts <= 0) {
-                        ShowStatus(L"时间必须大于0");
+                        ShowStatus(L"须>0");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
                     }
                     g_hours = h; g_minutes = m; g_seconds = s;
                 } else {
                     if (h < 0 || h >= 24 || m < 0 || m >= 60 || s < 0 || s >= 60) {
-                        ShowStatus(L"时间格式错误");
+                        ShowStatus(L"格式错误");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
                     }
@@ -574,7 +581,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         } else {
                             KillTimer(hwnd, ID_TIMER_UPDATE);
                             g_isRunning = FALSE;
-                            ShowStatus(L"正在关机...");
+                            ShowStatus(L"关机中");
                             InvalidateRect(hwnd, 0, FALSE);
                             return 0;
                         }
@@ -624,7 +631,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
 
 // 主函数
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
-    const WCHAR CLASS_NAME[] = L"ShutdownTimerWindow";
+    const WCHAR CLASS_NAME[] = L"STW";
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = hInstance;
