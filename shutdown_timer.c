@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
 
 #define ID_TIMER_UPDATE 1005
 #define TITLE_BAR_HEIGHT 30
@@ -32,31 +33,25 @@ DWORD g_caretBlink;
 
 // 执行关机命令
 static void ExecuteShutdown(int sec) {
-    WCHAR cmd[32] = L"shutdown.exe -s -t ";
-    WCHAR* p = cmd + 18;
+    WCHAR args[16];
+    WCHAR* p = args;
     int n = sec, len = 0, i;
-    do len++, n /= 10; while (n);
-    n = sec;
-    for (i = len - 1; i >= 0; i--) p[i] = L'0' + (n % 10), n /= 10;
-    p[len] = 0;
-    STARTUPINFOW si = {sizeof(si)};
-    PROCESS_INFORMATION pi;
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    CreateProcessW(0, cmd, 0, 0, 0, 0, 0, 0, &si, &pi);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
+    if (sec == 0) {
+        p[0] = L'-'; p[1] = L's'; p[2] = 0;
+    } else {
+        p[0] = L'-'; p[1] = L's'; p[2] = L' '; p[3] = L'-'; p[4] = L't'; p[5] = L' ';
+        p += 6;
+        do len++, n /= 10; while (n);
+        n = sec;
+        for (i = len - 1; i >= 0; i--) p[i] = L'0' + (n % 10), n /= 10;
+        p[len] = 0;
+    }
+    ShellExecuteW(0, L"open", L"shutdown.exe", args, 0, SW_HIDE);
 }
 
 // 取消关机
 static void CancelShutdownCmd() {
-    STARTUPINFOW si = {sizeof(si)};
-    PROCESS_INFORMATION pi;
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    CreateProcessW(0, L"shutdown.exe -a", 0, 0, 0, 0, 0, 0, &si, &pi);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
+    ShellExecuteW(0, L"open", L"shutdown.exe", L"-a", 0, SW_HIDE);
 }
 
 // 格式化时间显示
@@ -344,6 +339,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ScreenToClient(hwnd, &pt);
             RECT rc;
             GetClientRect(hwnd, &rc);
+            // 检查是否在按钮区域
+            if (PtInControlRect(&g_btnCancel, pt.x, pt.y) || PtInControlRect(&g_btnStart, pt.x, pt.y) || 
+                PtInControlRect(&g_radioCountdown, pt.x, pt.y) || PtInControlRect(&g_radioSchedule, pt.x, pt.y) ||
+                PtInControlRect(&g_editTime, pt.x, pt.y)) {
+                return HTCLIENT;
+            }
             // 标题栏区域可拖动
             if (pt.y < TITLE_BAR_HEIGHT && pt.x < rc.right - 60) {
                 return HTCAPTION;
@@ -409,9 +410,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             } else if (PtInControlRect(&g_btnStart, x, y) && !g_isRunning) {
                 g_btnStart.pressed = TRUE;
                 InvalidateRect(hwnd, 0, FALSE);
-            } else if (PtInControlRect(&g_btnCancel, x, y) && g_isRunning) {
-                g_btnCancel.pressed = TRUE;
-                InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_btnCancel, x, y)) {
+                if (g_isRunning) {
+                    g_btnCancel.pressed = TRUE;
+                    InvalidateRect(hwnd, 0, FALSE);
+                }
+                return 0;
             } else if (PtInControlRect(&g_btnMinimize, x, y)) {
                 g_btnMinimize.pressed = TRUE;
                 InvalidateRect(hwnd, 0, FALSE);
@@ -471,14 +475,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 ExecuteShutdown(ts);
                 g_hasFocus = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
-            } else if (g_btnCancel.pressed && PtInControlRect(&g_btnCancel, x, y)) {
+            } else if (g_btnCancel.pressed) {
                 g_btnCancel.pressed = FALSE;
-                CancelShutdownCmd();
-                KillTimer(hwnd, ID_TIMER_UPDATE);
-                g_isRunning = FALSE;
-                g_hours = g_minutes = g_seconds = 0;
-                g_hasFocus = FALSE;
+                if (PtInControlRect(&g_btnCancel, x, y) && g_isRunning) {
+                    CancelShutdownCmd();
+                    KillTimer(hwnd, ID_TIMER_UPDATE);
+                    g_isRunning = FALSE;
+                    g_hours = g_minutes = g_seconds = 0;
+                    g_hasFocus = FALSE;
+                }
                 InvalidateRect(hwnd, 0, FALSE);
+                return 0;
             } else if (g_btnMinimize.pressed && PtInControlRect(&g_btnMinimize, x, y)) {
                 g_btnMinimize.pressed = FALSE;
                 ShowWindow(hwnd, SW_MINIMIZE);
