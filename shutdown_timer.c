@@ -138,9 +138,9 @@ static BOOL PtInControlRect(ControlRect* r, int x, int y) {
 
 // 绘制标题栏
 static void DrawTitleBar(HDC hdc, int w) {
-    // 背景渐变（深色）
+    // 背景色（使用关闭按钮的背景色以区分窗体区域）
     RECT rc = {0, 0, w, TITLE_BAR_HEIGHT};
-    HBRUSH bgBrush = CreateSolidBrush(RGB(20, 20, 30));
+    HBRUSH bgBrush = CreateSolidBrush(RGB(60, 40, 40));
     FillRect(hdc, &rc, bgBrush);
     DeleteObject(bgBrush);
     
