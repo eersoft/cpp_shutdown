@@ -96,12 +96,9 @@ static BOOL ParseTimeString(const WCHAR* s, int* h, int* m, int* sec) {
     } else if (*p != 0) {
         return FALSE;
     }
-    // 验证范围
-    if (a >= 0 && a < 24 && b >= 0 && b < 60 && c >= 0 && c < 60) {
-        *h = a; *m = b; *sec = c;
-        return TRUE;
-    }
-    return FALSE;
+    // 只验证格式，不验证范围（范围验证在调用处根据模式进行）
+    *h = a; *m = b; *sec = c;
+    return TRUE;
 }
 
 // 计算到指定时刻的秒数
@@ -186,6 +183,22 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         return 0;
                     }
                     if (g_isCountdownMode) {
+                        // 倒计时模式：自动规范化时间（秒>=60转为分钟，分钟>=60转为小时）
+                        if (h < 0 || h > 99 || m < 0 || m > 99 || s < 0 || s > 99) {
+                            MessageBoxW(hwnd, L"时间范围错误", L"错误", MB_OK | MB_ICONERROR);
+                            return 0;
+                        }
+                        // 规范化：秒数>=60转为分钟
+                        m += s / 60;
+                        s = s % 60;
+                        // 规范化：分钟>=60转为小时
+                        h += m / 60;
+                        m = m % 60;
+                        // 检查最终值
+                        if (h > 99) {
+                            MessageBoxW(hwnd, L"时间范围错误", L"错误", MB_OK | MB_ICONERROR);
+                            return 0;
+                        }
                         ts = h * 3600 + m * 60 + s;
                         if (ts <= 0) {
                             MessageBoxW(hwnd, L"时间必须大于0", L"错误", MB_OK | MB_ICONERROR);
@@ -193,6 +206,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         }
                         g_hours = h; g_minutes = m; g_seconds = s;
                     } else {
+                        // 定时模式：严格验证（小时0-23，分钟0-59，秒0-59）
+                        if (h < 0 || h >= 24 || m < 0 || m >= 60 || s < 0 || s >= 60) {
+                            MessageBoxW(hwnd, L"时间格式错误", L"错误", MB_OK | MB_ICONERROR);
+                            return 0;
+                        }
                         ts = CalculateSecondsToTime(h, m, s);
                         g_hours = ts / 3600;
                         g_minutes = (ts % 3600) / 60;
