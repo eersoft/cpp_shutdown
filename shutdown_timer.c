@@ -17,7 +17,6 @@ ControlRect g_radioSchedule = {110, 50, 80, 25, 0, 0};
 ControlRect g_editTime = {20, 85, 170, 25, 0, 0};
 ControlRect g_btnStart = {20, 120, 80, 30, 0, 0};
 ControlRect g_btnCancel = {110, 120, 80, 30, 0, 0};
-ControlRect g_timeDisplay = {20, 160, 170, 30, 0, 0};
 ControlRect g_statusBar = {0, 0, 0, 25, 0, 0};
 ControlRect g_btnMinimize = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
@@ -28,7 +27,7 @@ int g_minutes = 0;
 int g_seconds = 0;
 BOOL g_isRunning = FALSE;
 BOOL g_isCountdownMode = TRUE;
-WCHAR g_statusMsg[64] = {0};
+WCHAR g_statusMsg[64] = L"@吾爱破解 esMoneky";
 DWORD g_statusTime = 0;
 WCHAR g_editText[32] = L"00:00:60";
 int g_caretPos = 8;
@@ -150,7 +149,14 @@ static void DrawTitleBar(HDC hdc, int w) {
     SetTextColor(hdc, RGB(0, 255, 255));
     HFONT hFont = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Arial");
     HFONT oldFont = SelectObject(hdc, hFont);
-    DrawTextW(hdc, L"Shutdown Timer v1.0", -1, &(RECT){10, 0, w - 60, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, L"定时关机", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    
+    // 在标题栏右侧显示倒计时时间
+    WCHAR tstr[16];
+    FormatTime(g_hours, g_minutes, g_seconds, tstr);
+    SetTextColor(hdc, RGB(0, 255, 255));
+    DrawTextW(hdc, tstr, -1, &(RECT){w - 120, 0, w - 60, TITLE_BAR_HEIGHT}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    
     SelectObject(hdc, oldFont);
     DeleteObject(hFont);
     
@@ -271,26 +277,6 @@ static void DrawEditBox(HDC hdc, ControlRect* r) {
     DeleteObject(pen);
 }
 
-// 绘制时间显示（Keygen风格）
-static void DrawTimeDisplay(HDC hdc, ControlRect* r) {
-    WCHAR tstr[16];
-    FormatTime(g_hours, g_minutes, g_seconds, tstr);
-    HBRUSH bgBrush = CreateSolidBrush(RGB(5, 5, 15));
-    FillRect(hdc, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, bgBrush);
-    HPEN pen = CreatePen(PS_SOLID, 2, RGB(0, 255, 255));
-    SelectObject(hdc, pen);
-    SelectObject(hdc, GetStockObject(NULL_BRUSH));
-    Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(0, 255, 255));
-    HFONT hFont = CreateFont(20, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Consolas");
-    HFONT oldFont = SelectObject(hdc, hFont);
-    DrawTextW(hdc, tstr, -1, &(RECT){r->x, r->y, r->x + r->w, r->y + r->h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
-    DeleteObject(bgBrush);
-    DeleteObject(pen);
-}
 
 // 窗口过程
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -326,7 +312,6 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             DrawEditBox(hdc, &g_editTime);
             DrawButton(hdc, &g_btnStart, L"开始", !g_isRunning);
             DrawButton(hdc, &g_btnCancel, L"取消", g_isRunning);
-            DrawTimeDisplay(hdc, &g_timeDisplay);
             // 绘制状态栏
             HBRUSH statusBrush = CreateSolidBrush(RGB(10, 10, 20));
             FillRect(hdc, &(RECT){g_statusBar.x, g_statusBar.y, g_statusBar.x + g_statusBar.w, g_statusBar.y + g_statusBar.h}, statusBrush);
@@ -334,10 +319,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             SelectObject(hdc, statusPen);
             MoveToEx(hdc, g_statusBar.x, g_statusBar.y, 0);
             LineTo(hdc, g_statusBar.x + g_statusBar.w, g_statusBar.y);
-            if (g_statusMsg[0] && GetTickCount() - g_statusTime < 3000) {
-                SetBkMode(hdc, TRANSPARENT);
+            SetBkMode(hdc, TRANSPARENT);
+            if (g_statusTime > 0 && GetTickCount() - g_statusTime < 3000) {
+                // 显示临时错误消息（红色）
                 SetTextColor(hdc, RGB(255, 100, 100));
                 DrawTextW(hdc, g_statusMsg, -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            } else {
+                // 显示默认信息（暗淡颜色）
+                SetTextColor(hdc, RGB(100, 120, 140));
+                DrawTextW(hdc, L"@吾爱破解 esMoneky", -1, &(RECT){g_statusBar.x + 5, g_statusBar.y, g_statusBar.x + g_statusBar.w - 5, g_statusBar.y + g_statusBar.h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             }
             DeleteObject(statusBrush);
             DeleteObject(statusPen);
@@ -596,8 +586,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             return 0;
                         }
                     }
-                    RECT rc = {g_timeDisplay.x, g_timeDisplay.y, g_timeDisplay.x + g_timeDisplay.w, g_timeDisplay.y + g_timeDisplay.h};
-                    InvalidateRect(hwnd, &rc, FALSE);
+                    // 更新标题栏中的倒计时显示
+                    RECT rc;
+                    GetClientRect(hwnd, &rc);
+                    RECT titleRc = {rc.right - 120, 0, rc.right - 60, TITLE_BAR_HEIGHT};
+                    InvalidateRect(hwnd, &titleRc, FALSE);
                 }
                 if (g_hasFocus) {
                     g_caretBlink = GetTickCount();
@@ -647,9 +640,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassW(&wc);
-    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"Shutdown Timer",
+    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"定时关机",
         WS_POPUP | WS_VISIBLE,
-        CW_USEDEFAULT, CW_USEDEFAULT, 220, 220, 0, 0, hInstance, 0);
+        CW_USEDEFAULT, CW_USEDEFAULT, 220, 190, 0, 0, hInstance, 0);
     if (hwnd == NULL) return 0;
     // 居中显示
     RECT rc;
