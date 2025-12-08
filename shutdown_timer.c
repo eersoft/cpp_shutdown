@@ -135,9 +135,6 @@ static void DrawTitleBar(HDC hdc, int w) {
     SetTextColor(hdc, RGB(0, 210, 230));
     HFONT of = SelectObject(hdc, g_fontArialBold);
     DrawTextW(hdc, L"定时关机", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    WCHAR t[16];
-    FormatTime(g_hours, g_minutes, g_seconds, t);
-    DrawTextW(hdc, t, -1, &(RECT){w - 120, 0, w - 60, TITLE_BAR_HEIGHT}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, of);
     g_btnMinimize.x = w - 60;
     g_btnClose.x = w - 30;
@@ -246,6 +243,55 @@ static void DrawRadio(HDC hdc, ControlRect* r, const WCHAR* text, BOOL checked, 
 }
 
 // 绘制文本框（Keygen风格）
+// 7段映射： bit0=a top, bit1=b top-right, bit2=c bottom-right, bit3=d bottom, bit4=e bottom-left, bit5=f top-left, bit6=g middle
+static const unsigned char SEG_MAP[10] = { 0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F };
+
+// 绘制单个7段字符（简单矩形段实现）
+static void DrawSevenSegChar(HDC hdc, int sx, int sy, int sw, int sh, WCHAR ch, COLORREF onColor, COLORREF offColor) {
+    int seg = 0;
+    if (ch >= L'0' && ch <= L'9') seg = SEG_MAP[ch - L'0'];
+    HBRUSH brushOn = CreateSolidBrush(onColor);
+    HBRUSH brushOff = CreateSolidBrush(offColor);
+    int t = max(1, sw / 8);
+    RECT r;
+    // a - top
+    r.left = sx + t; r.top = sy; r.right = sx + sw - t; r.bottom = sy + t;
+    FillRect(hdc, &r, (seg & 0x01) ? brushOn : brushOff);
+    // b - top-right
+    r.left = sx + sw - t; r.top = sy + t; r.right = sx + sw; r.bottom = sy + sh/2 - t/2;
+    FillRect(hdc, &r, (seg & 0x02) ? brushOn : brushOff);
+    // c - bottom-right
+    r.left = sx + sw - t; r.top = sy + sh/2 + t/2; r.right = sx + sw; r.bottom = sy + sh - t;
+    FillRect(hdc, &r, (seg & 0x04) ? brushOn : brushOff);
+    // d - bottom
+    r.left = sx + t; r.top = sy + sh - t; r.right = sx + sw - t; r.bottom = sy + sh;
+    FillRect(hdc, &r, (seg & 0x08) ? brushOn : brushOff);
+    // e - bottom-left
+    r.left = sx; r.top = sy + sh/2 + t/2; r.right = sx + t; r.bottom = sy + sh - t;
+    FillRect(hdc, &r, (seg & 0x10) ? brushOn : brushOff);
+    // f - top-left
+    r.left = sx; r.top = sy + t; r.right = sx + t; r.bottom = sy + sh/2 - t/2;
+    FillRect(hdc, &r, (seg & 0x20) ? brushOn : brushOff);
+    // g - middle (ensure at least t height)
+    {
+        int half = t / 2;
+        if (half < 1) half = 1;
+        r.left = sx + t; r.top = sy + sh/2 - half; r.right = sx + sw - t; r.bottom = r.top + t;
+        FillRect(hdc, &r, (seg & 0x40) ? brushOn : brushOff);
+    }
+    // 冒号处理
+    if (ch == L':') {
+        int cx = sx + sw/2;
+        RECT d1 = {cx - t/2, sy + sh/3 - t, cx + t/2, sy + sh/3};
+        RECT d2 = {cx - t/2, sy + sh*2/3, cx + t/2, sy + sh*2/3 + t};
+        FillRect(hdc, &d1, brushOn);
+        FillRect(hdc, &d2, brushOn);
+    }
+    DeleteObject(brushOn);
+    DeleteObject(brushOff);
+}
+
+// 绘制文本框（数码管样式）
 static void DrawEditBox(HDC hdc, ControlRect* r) {
     COLORREF borderColor = g_hasFocus ? RGB(0, 255, 255) : RGB(100, 150, 200);
     HBRUSH bgBrush = CreateSolidBrush(RGB(10, 10, 20));
@@ -255,24 +301,45 @@ static void DrawEditBox(HDC hdc, ControlRect* r) {
     SelectObject(hdc, GetStockObject(NULL_BRUSH));
     Rectangle(hdc, r->x, r->y, r->x + r->w, r->y + r->h);
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(0, 210, 230));
-    HFONT of = SelectObject(hdc, g_fontConsolas);
-    DrawTextW(hdc, g_editText, -1, &(RECT){r->x + 5, r->y, r->x + r->w - 50, r->y + r->h}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    // 绘制光标
-    if (g_hasFocus && (GetTickCount() - g_caretBlink) % 1000 < 500) {
-        SIZE sz;
-        WCHAR temp[32];
-        int i = 0;
-        while (i < g_caretPos && g_editText[i]) temp[i] = g_editText[i], i++;
-        temp[i] = 0;
-        GetTextExtentPoint32W(hdc, temp, i, &sz);
-        int maxX = r->x + r->w - 50;
-        int caretX = r->x + 5 + sz.cx;
-        if (caretX > maxX) caretX = maxX;
-        MoveToEx(hdc, caretX, r->y + 5, 0);
-        LineTo(hdc, caretX, r->y + r->h - 5);
+
+    // 准备显示字符串：运行时显示倒计时，否则显示可编辑文本
+    WCHAR buf[32];
+    if (g_isRunning) {
+        FormatTime(g_hours, g_minutes, g_seconds, buf);
+    } else {
+        int i = 0; while (i < 31 && g_editText[i]) { buf[i] = g_editText[i]; i++; } buf[i] = 0;
+        // 若编辑文本短于8位，按格式填充空格
     }
-    SelectObject(hdc, of);
+
+    // 数码管绘制参数
+    const int totalChars = 8; // 例如 "00:05:00"
+    int padding = 5;
+    int availW = r->w - 2 * padding;
+    int charW = availW / totalChars;
+    int charH = r->h - 10;
+    int sx = r->x + padding;
+    COLORREF onColor = RGB(0, 210, 230);
+    COLORREF offColor = RGB(10, 10, 20);
+
+    // 绘制每个字符位
+    for (int i = 0; i < totalChars; i++) {
+        WCHAR ch = (i < (int)wcslen(buf) && buf[i]) ? buf[i] : L' ';
+        DrawSevenSegChar(hdc, sx + i * charW, r->y + 5, charW - 2, charH, ch, onColor, offColor);
+    }
+
+    // 绘制光标（仅在编辑、非运行时显示）
+    if (!g_isRunning && g_hasFocus && (GetTickCount() - g_caretBlink) % 1000 < 500) {
+        int caretX = r->x + padding + g_caretPos * charW;
+        HPEN cp = CreatePen(PS_SOLID, 1, RGB(0, 210, 230));
+        HPEN op = SelectObject(hdc, cp);
+        MoveToEx(hdc, caretX, r->y + 4, 0);
+        LineTo(hdc, caretX, r->y + r->h - 4);
+        SelectObject(hdc, op);
+        DeleteObject(cp);
+    }
+
+    SelectObject(hdc, GetStockObject(NULL_BRUSH));
+    SelectObject(hdc, GetStockObject(SYSTEM_FONT));
     DeleteObject(bgBrush);
     DeleteObject(pen);
 }
@@ -659,11 +726,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             return 0;
                         }
                     }
-                    // 更新标题栏中的倒计时显示
-                    RECT rc;
-                    GetClientRect(hwnd, &rc);
-                    RECT titleRc = {rc.right - 120, 0, rc.right - 60, TITLE_BAR_HEIGHT};
-                    InvalidateRect(hwnd, &titleRc, FALSE);
+                    // 更新编辑框中的倒计时显示（标题栏不再显示倒计时）
+                    RECT rc_edit = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                    InvalidateRect(hwnd, &rc_edit, FALSE);
                 }
                 if (g_hasFocus) {
                     g_caretBlink = GetTickCount();
