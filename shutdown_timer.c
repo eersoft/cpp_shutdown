@@ -538,14 +538,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     return 0;
                 }
                 if (g_isCountdownMode) {
-                    if (h < 0 || h > 99 || m < 0 || m > 99 || s < 0 || s > 99) {
+                    if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) {
                         ShowStatus(L"范围错误");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
                     }
                     m += s / 60; s = s % 60;
                     h += m / 60; m = m % 60;
-                    if (h > 99) {
+                    if (h > 23) {
                         ShowStatus(L"范围错误");
                         InvalidateRect(hwnd, 0, FALSE);
                         return 0;
@@ -578,9 +578,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 int h = 0, m = 0, s = 0;
                 if (ParseTimeDigits(g_editText, &h, &m, &s)) {
                     if (g_btnHourUp.pressed && PtInControlRect(&g_btnHourUp, x, y)) {
-                        h = (h + 1) % 100;
+                        h = (h + 1) % 24;
                     } else if (g_btnHourDown.pressed && PtInControlRect(&g_btnHourDown, x, y)) {
-                        h = (h - 1 + 100) % 100;
+                        h = (h - 1 + 24) % 24;
                     } else if (g_btnMinUp.pressed && PtInControlRect(&g_btnMinUp, x, y)) {
                         m = (m + 1) % 60;
                     } else if (g_btnMinDown.pressed && PtInControlRect(&g_btnMinDown, x, y)) {
@@ -658,11 +658,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if (g_hasFocus && !g_isRunning) {
                 if (wParam >= L'0' && wParam <= L'9') {
                     if (g_caretPos < 6) {
-                        g_editText[g_caretPos] = (WCHAR)wParam;
-                        g_caretPos++;
-                        g_caretBlink = GetTickCount();
-                        RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
-                        InvalidateRect(hwnd, &rc, FALSE);
+                        WCHAR tmp[7]; int i; for (i = 0; i < 6; i++) tmp[i] = g_editText[i]; tmp[6]=0;
+                        tmp[g_caretPos] = (WCHAR)wParam;
+                        int th=0, tm=0, ts=0;
+                        if (ParseTimeDigits(tmp, &th, &tm, &ts) && th <= 23 && tm <= 59 && ts <= 59) {
+                            g_editText[g_caretPos] = (WCHAR)wParam;
+                            g_caretPos++;
+                            g_caretBlink = GetTickCount();
+                            RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                            InvalidateRect(hwnd, &rc, FALSE);
+                        } else {
+                            MessageBeep(MB_ICONEXCLAMATION);
+                        }
                     }
                 }
             }
