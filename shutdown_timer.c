@@ -14,15 +14,17 @@ typedef struct {
 
 ControlRect g_radioCountdown = {20, 50, 80, 25, 0, 0};
 ControlRect g_radioSchedule = {110, 50, 80, 25, 0, 0};
-ControlRect g_editTime = {20, 85, 117, 25, 0, 0};
-ControlRect g_btnHourUp = {136, 85, 14, 12, 0, 0};
-ControlRect g_btnHourDown = {136, 97, 14, 13, 0, 0};
-ControlRect g_btnMinUp = {152, 85, 14, 12, 0, 0};
-ControlRect g_btnMinDown = {152, 97, 14, 13, 0, 0};
-ControlRect g_btnSecUp = {168, 85, 14, 12, 0, 0};
-ControlRect g_btnSecDown = {168, 97, 14, 13, 0, 0};
-ControlRect g_btnStart = {20, 130, 80, 30, 0, 0};
-ControlRect g_btnCancel = {110, 130, 80, 30, 0, 0};
+ControlRect g_editTime = {20, 80, 117, 25, 0, 0};
+ControlRect g_btnHourUp = {136, 80, 14, 12, 0, 0};
+ControlRect g_btnHourDown = {136, 92, 14, 13, 0, 0};
+ControlRect g_btnMinUp = {152, 80, 14, 12, 0, 0};
+ControlRect g_btnMinDown = {152, 92, 14, 13, 0, 0};
+ControlRect g_btnSecUp = {168, 80, 14, 12, 0, 0};
+ControlRect g_btnSecDown = {168, 92, 14, 13, 0, 0};
+ControlRect g_btnStart = {20, 140, 80, 30, 0, 0};
+ControlRect g_btnCancel = {110, 140, 80, 30, 0, 0};
+ControlRect g_radioShutdown = {20, 110, 80, 20, 0, 0};
+ControlRect g_radioRestart = {110, 110, 80, 20, 0, 0};
 ControlRect g_statusBar = {0, 0, 0, 25, 0, 0};
 ControlRect g_btnMinimize = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
@@ -30,6 +32,7 @@ ControlRect g_btnClose = {0, 0, 30, TITLE_BAR_HEIGHT, 0, 0};
 HWND hwndMain;
 int g_hours, g_minutes, g_seconds;
 BOOL g_isRunning, g_isCountdownMode = TRUE;
+BOOL g_doRestart = FALSE; // FALSE = shutdown, TRUE = restart
 WCHAR g_statusMsg[64] = L"esMoneky@吾爱";
 DWORD g_statusTime;
 WCHAR g_editText[32] = L"00:05:00";
@@ -40,25 +43,19 @@ HFONT g_fontArial, g_fontArialBold, g_fontConsolas;
 
 // 执行关机命令
 static void ExecuteShutdown(int sec) {
-    WCHAR args[16];
-    WCHAR* p = args;
-    int n = sec, len = 0, i;
+    WCHAR args[32];
+    const WCHAR* act = g_doRestart ? L"-r" : L"-s";
     if (sec == 0) {
-        p[0] = L'-'; p[1] = L's'; p[2] = 0;
+        wsprintfW(args, L"%s", act);
     } else {
-        p[0] = L'-'; p[1] = L's'; p[2] = L' '; p[3] = L'-'; p[4] = L't'; p[5] = L' ';
-        p += 6;
-        do len++, n /= 10; while (n);
-        n = sec;
-        for (i = len - 1; i >= 0; i--) p[i] = L'0' + (n % 10), n /= 10;
-        p[len] = 0;
+        wsprintfW(args, L"%s -t %d", act, sec);
     }
-    ShellExecuteW(0, L"open", L"shutdown.exe", args, 0, SW_HIDE);
+    ShellExecuteW(NULL, L"open", L"shutdown.exe", args, NULL, SW_HIDE);
 }
 
 // 取消关机
 static void CancelShutdownCmd() {
-    ShellExecuteW(0, L"open", L"shutdown.exe", L"-a", 0, SW_HIDE);
+    ShellExecuteW(NULL, L"open", L"shutdown.exe", L"-a", NULL, SW_HIDE);
 }
 
 // 格式化时间显示
@@ -315,7 +312,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             // 绘制控件
             DrawRadio(hdc, &g_radioCountdown, L"倒计时", g_isCountdownMode, !g_isRunning);
             DrawRadio(hdc, &g_radioSchedule, L"定时", !g_isCountdownMode, !g_isRunning);
-            DrawEditBox(hdc, &g_editTime);
+                DrawEditBox(hdc, &g_editTime);
+            // 绘制关机/重启选项
+            DrawRadio(hdc, &g_radioShutdown, L"关机", !g_doRestart, TRUE);
+            DrawRadio(hdc, &g_radioRestart, L"重启", g_doRestart, TRUE);
             if (!g_isRunning) {
                 DrawButton(hdc, &g_btnHourUp, L"+", TRUE);
                 DrawButton(hdc, &g_btnHourDown, L"-", TRUE);
@@ -364,10 +364,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         case WM_MOUSEMOVE: {
             int x = LOWORD(lParam), y = HIWORD(lParam);
             BOOL redraw = FALSE;
-            ControlRect* controls[] = {&g_radioCountdown, &g_radioSchedule, &g_btnStart, &g_btnCancel, &g_btnMinimize, &g_btnClose,
+            ControlRect* controls[] = {&g_radioCountdown, &g_radioSchedule, &g_radioShutdown, &g_radioRestart, &g_btnStart, &g_btnCancel, &g_btnMinimize, &g_btnClose,
                 &g_btnHourUp, &g_btnHourDown, &g_btnMinUp, &g_btnMinDown, &g_btnSecUp, &g_btnSecDown};
             int i;
-            for (i = 0; i < 12; i++) {
+            for (i = 0; i < 14; i++) {
                 BOOL hover = PtInControlRect(controls[i], x, y);
                 if (controls[i]->hover != hover) {
                     controls[i]->hover = hover;
@@ -436,6 +436,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
                 InvalidateRect(hwnd, &rc, FALSE);
                 SetFocus(hwnd);
+            } else if (PtInControlRect(&g_radioShutdown, x, y) && !g_isRunning) {
+                g_doRestart = FALSE;
+                InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_radioRestart, x, y) && !g_isRunning) {
+                g_doRestart = TRUE;
+                InvalidateRect(hwnd, 0, FALSE);
             } else if (!g_isRunning && (PtInControlRect(&g_btnHourUp, x, y) || PtInControlRect(&g_btnHourDown, x, y) ||
                 PtInControlRect(&g_btnMinUp, x, y) || PtInControlRect(&g_btnMinDown, x, y) ||
                 PtInControlRect(&g_btnSecUp, x, y) || PtInControlRect(&g_btnSecDown, x, y))) {
@@ -648,7 +654,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         } else {
                             KillTimer(hwnd, ID_TIMER_UPDATE);
                             g_isRunning = FALSE;
-                            ShowStatus(L"关机中");
+                            ShowStatus(g_doRestart ? L"重启中" : L"关机中");
                             InvalidateRect(hwnd, 0, FALSE);
                             return 0;
                         }
