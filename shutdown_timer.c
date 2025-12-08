@@ -1,4 +1,10 @@
 #define WIN32_LEAN_AND_MEAN
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
 #include <windows.h>
 #include <shellapi.h>
 
@@ -809,4 +815,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         DispatchMessage(&msg);
     }
     return 0;
+}
+
+// 自定义 CRT 入口：仅使用 Win32 API，避免依赖 C 运行时
+// 链接时请使用： -nostdlib -Wl,-e,wWinMainCRTStartup  （并链接需要的库）
+void __attribute__((noreturn)) wWinMainCRTStartup(void) {
+    int argc = 0;
+    LPWSTR *argv = NULL;
+    LPWSTR cmd = GetCommandLineW();
+    argv = CommandLineToArgvW(cmd, &argc);
+    HINSTANCE hInstance = GetModuleHandleW(NULL);
+    int ret = wWinMain(hInstance, NULL, cmd, SW_SHOWDEFAULT);
+    if (argv) LocalFree(argv);
+    ExitProcess((UINT)ret);
 }
