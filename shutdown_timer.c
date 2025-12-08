@@ -129,7 +129,7 @@ static void DrawTitleBar(HDC hdc, int w) {
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, RGB(0, 210, 230));
     HFONT of = SelectObject(hdc, g_fontArialBold);
-    DrawTextW(hdc, L"定时关机", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, L"迷你关机1.0", -1, &(RECT){10, 0, w - 120, TITLE_BAR_HEIGHT}, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, of);
     g_btnMinimize.x = w - 60;
     g_btnClose.x = w - 30;
