@@ -320,7 +320,7 @@ static void DrawEditBox(HDC hdc, ControlRect* r) {
     int charH = r->h - 10;
     int sx = r->x + padding;
     COLORREF onColor = RGB(0, 210, 230);
-    COLORREF offColor = RGB(10, 10, 20);
+    COLORREF offColor = RGB(20, 20, 60);
 
     // 绘制每个字符位
     for (int i = 0; i < totalChars; i++) {
