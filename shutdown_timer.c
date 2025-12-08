@@ -359,9 +359,21 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             g_statusBar.y = rc.bottom - 25;
             g_statusBar.w = rc.right;
             g_statusBar.h = 25;
-            g_fontArial = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
-            g_fontArialBold = CreateFont(14, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Arial");
-            g_fontConsolas = CreateFont(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Consolas");
+            {
+                LOGFONTW lf;
+                ZeroMemory(&lf, sizeof(lf));
+                lf.lfHeight = 14;
+                lf.lfWeight = FW_NORMAL;
+                lf.lfCharSet = DEFAULT_CHARSET;
+                lstrcpyW(lf.lfFaceName, L"Arial");
+                g_fontArial = CreateFontIndirectW(&lf);
+                lf.lfWeight = FW_BOLD;
+                lstrcpyW(lf.lfFaceName, L"Arial");
+                g_fontArialBold = CreateFontIndirectW(&lf);
+                lf.lfWeight = FW_NORMAL;
+                lstrcpyW(lf.lfFaceName, L"Consolas");
+                g_fontConsolas = CreateFontIndirectW(&lf);
+            }
             SetTimer(hwnd, ID_TIMER_UPDATE, 1000, 0);
             return 0;
         }
@@ -450,44 +462,44 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         
         case WM_LBUTTONDOWN: {
             int x = LOWORD(lParam), y = HIWORD(lParam);
-                if (PtInControlRect(&g_radioCountdown, x, y) && !g_isRunning) {
-                    g_isCountdownMode = TRUE;
-                    // 默认 00:05:00 -> 存为 "000500"
-                    g_editText[0] = L'0'; g_editText[1] = L'0';
-                    g_editText[2] = L'0'; g_editText[3] = L'5';
-                    g_editText[4] = L'0'; g_editText[5] = L'0';
-                    g_caretPos = 6;
-                    InvalidateRect(hwnd, 0, FALSE);
-                } else if (PtInControlRect(&g_radioSchedule, x, y) && !g_isRunning) {
-                    g_isCountdownMode = FALSE;
-                    SYSTEMTIME st;
-                    GetLocalTime(&st);
-                    int h = (st.wHour + 1) % 24, m = st.wMinute;
-                    g_editText[0] = L'0' + (h / 10);
-                    g_editText[1] = L'0' + (h % 10);
-                    g_editText[2] = L'0' + (m / 10);
-                    g_editText[3] = L'0' + (m % 10);
-                    g_editText[4] = L'0';
-                    g_editText[5] = L'0';
-                    g_caretPos = 6;
-                    InvalidateRect(hwnd, 0, FALSE);
-                } else if (PtInControlRect(&g_editTime, x, y) && !g_isRunning) {
-                    g_hasFocus = TRUE;
-                    g_caretBlink = GetTickCount();
-                    // 计算鼠标点击位置对应的数字位（0~6），跳过冒号显示位
-                    int padding = 5;
-                    int availW = g_editTime.w - 2 * padding;
-                    int charW = availW / 8; // 显示8位（含冒号）
-                    int clickX = x - g_editTime.x - padding;
-                    int dispPos = clickX / charW; if (dispPos < 0) dispPos = 0; if (dispPos > 7) dispPos = 7;
-                    // 把显示位映射为数字位
-                    int pos = dispPos;
-                    if (pos > 1) pos--; if (pos > 3) pos--;
-                    if (pos < 0) pos = 0; if (pos > 6) pos = 6;
-                    g_caretPos = pos;
-                    RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
-                    InvalidateRect(hwnd, &rc, FALSE);
-                    SetFocus(hwnd);
+            if (PtInControlRect(&g_radioCountdown, x, y) && !g_isRunning) {
+                g_isCountdownMode = TRUE;
+                // 默认 00:05:00 -> 存为 "000500"
+                g_editText[0] = L'0'; g_editText[1] = L'0';
+                g_editText[2] = L'0'; g_editText[3] = L'5';
+                g_editText[4] = L'0'; g_editText[5] = L'0';
+                g_caretPos = 6;
+                InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_radioSchedule, x, y) && !g_isRunning) {
+                g_isCountdownMode = FALSE;
+                SYSTEMTIME st;
+                GetLocalTime(&st);
+                int h = (st.wHour + 1) % 24, m = st.wMinute;
+                g_editText[0] = L'0' + (h / 10);
+                g_editText[1] = L'0' + (h % 10);
+                g_editText[2] = L'0' + (m / 10);
+                g_editText[3] = L'0' + (m % 10);
+                g_editText[4] = L'0';
+                g_editText[5] = L'0';
+                g_caretPos = 6;
+                InvalidateRect(hwnd, 0, FALSE);
+            } else if (PtInControlRect(&g_editTime, x, y) && !g_isRunning) {
+                g_hasFocus = TRUE;
+                g_caretBlink = GetTickCount();
+                // 计算鼠标点击位置对应的数字位（0~6），跳过冒号显示位
+                int padding = 5;
+                int availW = g_editTime.w - 2 * padding;
+                int charW = availW / 8; // 显示8位（含冒号）
+                int clickX = x - g_editTime.x - padding;
+                int dispPos = clickX / charW; if (dispPos < 0) dispPos = 0; if (dispPos > 7) dispPos = 7;
+                // 把显示位映射为数字位
+                int pos = dispPos;
+                if (pos > 1) pos--; if (pos > 3) pos--;
+                if (pos < 0) pos = 0; if (pos > 6) pos = 6;
+                g_caretPos = pos;
+                RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                InvalidateRect(hwnd, &rc, FALSE);
+                SetFocus(hwnd);
             } else if (PtInControlRect(&g_radioShutdown, x, y) && !g_isRunning) {
                 g_doRestart = FALSE;
                 InvalidateRect(hwnd, 0, FALSE);
@@ -538,18 +550,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     return 0;
                 }
                 if (g_isCountdownMode) {
-                    if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) {
-                        ShowStatus(L"范围错误");
-                        InvalidateRect(hwnd, 0, FALSE);
-                        return 0;
-                    }
-                    m += s / 60; s = s % 60;
-                    h += m / 60; m = m % 60;
-                    if (h > 23) {
-                        ShowStatus(L"范围错误");
-                        InvalidateRect(hwnd, 0, FALSE);
-                        return 0;
-                    }
+                    // 倒计时模式：输入在编辑阶段已限制为小时<=99、分/秒<=59。
+                    // 这里直接计算总秒并检查是否大于0。
                     ts = h * 3600 + m * 60 + s;
                     if (ts <= 0) {
                         ShowStatus(L"须>0");
@@ -558,6 +560,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     }
                     g_hours = h; g_minutes = m; g_seconds = s;
                 } else {
+                    // 定时模式：严格限制为 0..23 / 0..59 / 0..59
                     if (h < 0 || h >= 24 || m < 0 || m >= 60 || s < 0 || s >= 60) {
                         ShowStatus(L"格式错误");
                         InvalidateRect(hwnd, 0, FALSE);
@@ -578,9 +581,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 int h = 0, m = 0, s = 0;
                 if (ParseTimeDigits(g_editText, &h, &m, &s)) {
                     if (g_btnHourUp.pressed && PtInControlRect(&g_btnHourUp, x, y)) {
-                        h = (h + 1) % 24;
+                        if (g_isCountdownMode) h = (h + 1) % 100; else h = (h + 1) % 24;
                     } else if (g_btnHourDown.pressed && PtInControlRect(&g_btnHourDown, x, y)) {
-                        h = (h - 1 + 24) % 24;
+                        if (g_isCountdownMode) h = (h - 1 + 100) % 100; else h = (h - 1 + 24) % 24;
                     } else if (g_btnMinUp.pressed && PtInControlRect(&g_btnMinUp, x, y)) {
                         m = (m + 1) % 60;
                     } else if (g_btnMinDown.pressed && PtInControlRect(&g_btnMinDown, x, y)) {
@@ -661,14 +664,28 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         WCHAR tmp[7]; int i; for (i = 0; i < 6; i++) tmp[i] = g_editText[i]; tmp[6]=0;
                         tmp[g_caretPos] = (WCHAR)wParam;
                         int th=0, tm=0, ts=0;
-                        if (ParseTimeDigits(tmp, &th, &tm, &ts) && th <= 23 && tm <= 59 && ts <= 59) {
-                            g_editText[g_caretPos] = (WCHAR)wParam;
-                            g_caretPos++;
-                            g_caretBlink = GetTickCount();
-                            RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
-                            InvalidateRect(hwnd, &rc, FALSE);
+                        if (g_isCountdownMode) {
+                            // 倒计时模式：小时允许到 99，分/秒限制为 0..59 （即时校验以避免非法输入）
+                            if (ParseTimeDigits(tmp, &th, &tm, &ts) && th >= 0 && th <= 99 && tm >= 0 && tm <= 59 && ts >= 0 && ts <= 59) {
+                                g_editText[g_caretPos] = (WCHAR)wParam;
+                                g_caretPos++;
+                                g_caretBlink = GetTickCount();
+                                RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                                InvalidateRect(hwnd, &rc, FALSE);
+                            } else {
+                                MessageBeep(MB_ICONEXCLAMATION);
+                            }
                         } else {
-                            MessageBeep(MB_ICONEXCLAMATION);
+                            // 定时模式：临时校验，保证插入后为合法的 hh:mm:ss
+                            if (ParseTimeDigits(tmp, &th, &tm, &ts) && th <= 23 && tm <= 59 && ts <= 59) {
+                                g_editText[g_caretPos] = (WCHAR)wParam;
+                                g_caretPos++;
+                                g_caretBlink = GetTickCount();
+                                RECT rc = {g_editTime.x, g_editTime.y, g_editTime.x + g_editTime.w, g_editTime.y + g_editTime.h};
+                                InvalidateRect(hwnd, &rc, FALSE);
+                            } else {
+                                MessageBeep(MB_ICONEXCLAMATION);
+                            }
                         }
                     }
                 }
