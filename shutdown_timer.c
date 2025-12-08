@@ -714,11 +714,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         WS_POPUP | WS_VISIBLE,
         CW_USEDEFAULT, CW_USEDEFAULT, 220, 200, 0, 0, hInstance, 0);
     if (hwnd == NULL) return 0;
-    // 居中显示
+    // 启动时将窗口的位置设置为使“开始”按钮中心位于鼠标位置
     RECT rc;
     GetWindowRect(hwnd, &rc);
-    int x = (GetSystemMetrics(SM_CXSCREEN) - (rc.right - rc.left)) / 2;
-    int y = (GetSystemMetrics(SM_CYSCREEN) - (rc.bottom - rc.top)) / 2;
+    int winW = rc.right - rc.left;
+    int winH = rc.bottom - rc.top;
+    POINT cursor;
+    GetCursorPos(&cursor);
+    // 计算开始按钮中心在客户区的坐标
+    int startCenterX = g_btnStart.x + g_btnStart.w / 2;
+    int startCenterY = g_btnStart.y + g_btnStart.h / 2;
+    int x = cursor.x - startCenterX;
+    int y = cursor.y - startCenterY;
+    // 限制窗口不要超出屏幕边界
+    int screenW = GetSystemMetrics(SM_CXSCREEN);
+    int screenH = GetSystemMetrics(SM_CYSCREEN);
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x + winW > screenW) x = screenW - winW;
+    if (y + winH > screenH) y = screenH - winH;
     SetWindowPos(hwnd, 0, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
