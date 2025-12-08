@@ -279,13 +279,14 @@ static void DrawSevenSegChar(HDC hdc, int sx, int sy, int sw, int sh, WCHAR ch, 
         r.left = sx + t; r.top = sy + sh/2 - half; r.right = sx + sw - t; r.bottom = r.top + t;
         FillRect(hdc, &r, (seg & 0x40) ? brushOn : brushOff);
     }
-    // 冒号处理
+    // 冒号处理：绘制两个小圆点，保证在小尺寸下仍可见
     if (ch == L':') {
         int cx = sx + sw/2;
-        RECT d1 = {cx - t/2, sy + sh/3 - t, cx + t/2, sy + sh/3};
-        RECT d2 = {cx - t/2, sy + sh*2/3, cx + t/2, sy + sh*2/3 + t};
-        FillRect(hdc, &d1, brushOn);
-        FillRect(hdc, &d2, brushOn);
+        int dotR = max(1, t);
+        int cy1 = sy + sh/3;
+        int cy2 = sy + (sh*2)/3;
+        Ellipse(hdc, cx - dotR, cy1 - dotR, cx + dotR, cy1 + dotR);
+        Ellipse(hdc, cx - dotR, cy2 - dotR, cx + dotR, cy2 + dotR);
     }
     DeleteObject(brushOn);
     DeleteObject(brushOff);
